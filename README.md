@@ -1,10 +1,10 @@
-# claude-clean-statusline
+# claude-cost-usage
 
 A two-line Claude Code statusline for **Linux**, showing model, reasoning effort,
 folder, git branch, **session cost** and context-window consumption.
 
 ```
-Opus 5 (1M - medium) | claude-clean-statusline • main
+Opus 5 (1M - medium) | claude-cost-usage • main
 $0.412 | ctx 31% (265k/1000k)
 ```
 
@@ -17,7 +17,7 @@ and diverged from it. See [Differences](#differences-from-claude-watch).
 ## Install
 
 ```sh
-git clone <this-repo> && cd claude-clean-statusline
+git clone <this-repo> && cd claude-cost-usage
 sh install.sh
 ```
 
@@ -39,14 +39,14 @@ No `curl`. Nothing to fetch.
 
 ## What it shows
 
-| Field | Source | Notes |
-|---|---|---|
-| model | `.model.display_name` | — |
-| effort | `.effort.level` | `1M context` is rewritten to `1M - <effort>` to keep the line short |
-| folder | `.workspace.current_dir` | basename only |
-| branch | `git symbolic-ref` | falls back to a short SHA on a detached HEAD; omitted outside a repo |
-| session cost | `.cost.total_cost_usd` | running USD total for the current session |
-| context | `.context_window` | percentage plus `used/total` in thousands of tokens |
+| Field        | Source                   | Notes                                                                |
+| ------------ | ------------------------ | -------------------------------------------------------------------- |
+| model        | `.model.display_name`    | —                                                                    |
+| effort       | `.effort.level`          | `1M context` is rewritten to `1M - <effort>` to keep the line short  |
+| folder       | `.workspace.current_dir` | basename only                                                        |
+| branch       | `git symbolic-ref`       | falls back to a short SHA on a detached HEAD; omitted outside a repo |
+| session cost | `.cost.total_cost_usd`   | running USD total for the current session                            |
+| context      | `.context_window`        | percentage plus `used/total` in thousands of tokens                  |
 
 Cost precision scales with the amount: `$0.412` under a dollar, `$4.12` under a
 hundred, `$412` above. Each field is omitted cleanly (with its separator) when
@@ -74,17 +74,17 @@ That is the entire attack surface.
 
 ## Differences from `claude-watch`
 
-| | `claude-watch` | this repo |
-|---|---|---|
-| Platform | macOS (`security`, `stat -f`, `date -j`) | Linux |
-| Usage metric | 5h / 7d subscription windows | session cost in USD |
-| Credentials | reads OAuth token from the keychain | none read |
-| Token on disk | plaintext in `/tmp/.claude_token_cache`, 15 min, default umask | no token handled at all |
-| Token in `ps` | yes, via `curl -H` argv | n/a |
-| Network | one request per tool call to `/oauth/usage` | none |
-| Cache files | `/tmp`, default permissions | none |
-| Hooks | `PreToolUse` + `Stop` background fetches | none |
-| Install | manual copy + hand-merge JSON | `install.sh` with backup and deep merge |
+|               | `claude-watch`                                                 | this repo                               |
+| ------------- | -------------------------------------------------------------- | --------------------------------------- |
+| Platform      | macOS (`security`, `stat -f`, `date -j`)                       | Linux                                   |
+| Usage metric  | 5h / 7d subscription windows                                   | session cost in USD                     |
+| Credentials   | reads OAuth token from the keychain                            | none read                               |
+| Token on disk | plaintext in `/tmp/.claude_token_cache`, 15 min, default umask | no token handled at all                 |
+| Token in `ps` | yes, via `curl -H` argv                                        | n/a                                     |
+| Network       | one request per tool call to `/oauth/usage`                    | none                                    |
+| Cache files   | `/tmp`, default permissions                                    | none                                    |
+| Hooks         | `PreToolUse` + `Stop` background fetches                       | none                                    |
+| Install       | manual copy + hand-merge JSON                                  | `install.sh` with backup and deep merge |
 
 ## API key vs. subscription
 
