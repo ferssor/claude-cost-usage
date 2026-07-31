@@ -2,18 +2,14 @@
 # Renders the Claude Code statusline from the JSON piped in on stdin.
 #
 #   line 1: model (effort) | folder - branch
-#   line 2: 5h % (reset) - 7d % (reset) | ctx % (used/total)
+#   line 2: $cost | ctx % (used/total)
 #
-# Reads only the usage cache written by fetch-usage.sh. Never touches
-# credentials of any kind.
+# Everything shown comes from stdin. This script reads no credentials, makes no
+# network calls, and writes nothing to disk.
 
 set -u
 
 input=$(cat)
-
-CACHE_DIR="${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}}/claude-statusline"
-CACHE_FILE="$CACHE_DIR/usage"
-FETCH_SCRIPT="${CLAUDE_STATUSLINE_FETCH:-$HOME/.claude/fetch-usage.sh}"
 
 if ! command -v jq >/dev/null 2>&1; then
   printf 'statusline: jq not found\n'
@@ -47,35 +43,18 @@ if [ -n "$dir" ] && command -v git >/dev/null 2>&1; then
   fi
 fi
 
-# --- usage stats (5h / 7d) from cache ---
-five_h=""; seven_d=""; five_h_reset=""; seven_d_reset=""
-if [ -r "$CACHE_FILE" ]; then
-  five_h=$(sed -n '1p' "$CACHE_FILE" 2>/dev/null)
-  seven_d=$(sed -n '2p' "$CACHE_FILE" 2>/dev/null)
-  five_h_reset=$(sed -n '3p' "$CACHE_FILE" 2>/dev/null)
-  seven_d_reset=$(sed -n '4p' "$CACHE_FILE" 2>/dev/null)
-elif [ -r "$FETCH_SCRIPT" ]; then
-  # First run: populate the cache without blocking the statusline. fetch-usage.sh
-  # throttles itself, so this cannot turn into a request storm.
-  sh "$FETCH_SCRIPT" >/dev/null 2>&1 &
+# --- session cost ---
+# .cost.total_cost_usd is the running total for the current session. Sub-dollar
+# amounts get an extra digit so the figure still moves early in a session.
+cost_str=""
+cost=$(jqr '.cost.total_cost_usd // empty')
+if [ -n "$cost" ]; then
+  cost_str=$(awk -v c="$cost" 'BEGIN {
+    if (c >= 100)    printf "$%.0f", c
+    else if (c >= 1) printf "$%.2f", c
+    else             printf "$%.3f", c
+  }' 2>/dev/null)
 fi
-
-# --- human-readable time until an ISO 8601 reset timestamp ---
-# GNU date parses fractional seconds and offsets directly.
-compute_delta() {
-  reset_epoch=$(date -u -d "$1" +%s 2>/dev/null) || return
-  [ -n "${reset_epoch:-}" ] || return
-  now_epoch=$(date -u +%s)
-  diff=$(( reset_epoch - now_epoch ))
-  if [ "$diff" -le 0 ]; then printf 'now'; return; fi
-  days=$(( diff / 86400 ))
-  hours=$(( (diff % 86400) / 3600 ))
-  minutes=$(( (diff % 3600) / 60 ))
-  if   [ "$days"  -gt 0 ]; then printf '%dd %dh' "$days" "$hours"
-  elif [ "$hours" -gt 0 ]; then printf '%dh %dm' "$hours" "$minutes"
-  else                          printf '%dm' "$minutes"
-  fi
-}
 
 # --- context window ---
 ctx_str=""; ctx_tokens_str=""
@@ -91,13 +70,14 @@ fi
 
 # --- assemble output ---
 SEP="\033[90m • \033[0m"
+PIPE="\033[90m | \033[0m"
 DIM_GREY="\033[38;2;156;162;175m"
 RESET="\033[0m"
 
 # line 1: model | folder • branch
 [ -n "$model" ] && printf "\033[38;5;208m\033[1m%s\033[22m%b" "$model" "$RESET"
 if [ -n "$dir_name" ]; then
-  [ -n "$model" ] && printf "\033[90m | %b" "$RESET"
+  [ -n "$model" ] && printf '%b' "$PIPE"
   printf "\033[1m\033[38;2;76;208;222m%s\033[22m%b" "$dir_name" "$RESET"
 fi
 if [ -n "$branch" ]; then
@@ -105,26 +85,12 @@ if [ -n "$branch" ]; then
   printf "\033[1m\033[38;2;192;103;222m%s\033[22m%b" "$branch" "$RESET"
 fi
 
-# line 2: usage | ctx
+# line 2: $cost | ctx
 printf '\n'
-if [ -n "$five_h" ]; then
-  printf '%b5h %s%%%b' "$DIM_GREY" "$five_h" "$RESET"
-  if [ -n "$five_h_reset" ]; then
-    delta=$(compute_delta "$five_h_reset")
-    [ -n "$delta" ] && printf ' \033[2m%b(%s)%b' "$DIM_GREY" "$delta" "$RESET"
-  fi
-fi
-if [ -n "$seven_d" ]; then
-  [ -n "$five_h" ] && printf '%b' "$SEP"
-  printf '%b7d %s%%%b' "$DIM_GREY" "$seven_d" "$RESET"
-  if [ -n "$seven_d_reset" ]; then
-    delta=$(compute_delta "$seven_d_reset")
-    [ -n "$delta" ] && printf ' \033[2m%b(%s)%b' "$DIM_GREY" "$delta" "$RESET"
-  fi
-fi
+[ -n "$cost_str" ] && printf '%b%s%b' "$DIM_GREY" "$cost_str" "$RESET"
 if [ -n "$ctx_str" ]; then
-  # Only prefix the separator when there is usage data to separate from.
-  { [ -n "$five_h" ] || [ -n "$seven_d" ]; } && printf "\033[90m | %b" "$RESET"
+  # Only prefix the separator when there is a cost figure to separate from.
+  [ -n "$cost_str" ] && printf '%b' "$PIPE"
   printf '%bctx %s%b' "$DIM_GREY" "$ctx_str" "$RESET"
   [ -n "$ctx_tokens_str" ] && printf ' \033[2m%b(%s)%b' "$DIM_GREY" "$ctx_tokens_str" "$RESET"
 fi

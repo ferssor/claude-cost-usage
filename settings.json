@@ -2,29 +2,5 @@
   "statusLine": {
     "type": "command",
     "command": "sh ~/.claude/statusline-command.sh"
-  },
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh ~/.claude/fetch-usage.sh >/dev/null 2>&1 &"
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh ~/.claude/fetch-usage.sh >/dev/null 2>&1 &"
-          }
-        ]
-      }
-    ]
   }
 }
